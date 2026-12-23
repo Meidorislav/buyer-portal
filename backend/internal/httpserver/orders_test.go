@@ -17,7 +17,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func TestOrdersAPI(t *testing.T) {
+func openOrdersTestAPI(t *testing.T) (*pgxpool.Pool, http.Handler) {
+	t.Helper()
 	databaseURL := os.Getenv("TEST_DATABASE_URL")
 	if databaseURL == "" {
 		t.Skip("set TEST_DATABASE_URL to a PostgreSQL database with the project migrations applied")
@@ -37,7 +38,11 @@ func TestOrdersAPI(t *testing.T) {
 	if err := pool.Ping(ctx); err != nil {
 		t.Fatalf("connect to test database: %v", err)
 	}
-	handler := httpserver.New(":0", orders.NewRepository(pool)).Handler
+	return pool, httpserver.New(":0", orders.NewRepository(pool)).Handler
+}
+
+func TestOrdersAPI(t *testing.T) {
+	_, handler := openOrdersTestAPI(t)
 
 	t.Run("list contains the demo order", func(t *testing.T) {
 		type summary struct {
