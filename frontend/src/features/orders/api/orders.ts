@@ -31,3 +31,7 @@ export function submitOfferDecision(
 export function getInvoice(orderNumber: string, signal?: AbortSignal) {
   return requestPdf(`${orderPath(orderNumber)}/invoice`, signal)
 }
+
+export function resetDemo() {
+  return requestJson<{ ok: boolean }>('/api/v1/demo/reset', { method: 'POST' })
+}

@@ -17,6 +17,7 @@ func New(address string, repository *orders.Repository) *http.Server {
 	mux.HandleFunc("GET /api/v1/orders/{number}", handlers.detail)
 	mux.HandleFunc("GET /api/v1/orders/{number}/invoice", handlers.invoice)
 	mux.HandleFunc("POST /api/v1/orders/{number}/offer-decision", handlers.offerDecision)
+	mux.Handle("POST /api/v1/demo/reset", http.NewCrossOriginProtection().Handler(http.HandlerFunc(handlers.resetDemo)))
 
 	return &http.Server{
 		Addr:              address,

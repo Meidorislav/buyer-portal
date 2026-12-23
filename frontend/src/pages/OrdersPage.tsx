@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, RefreshCw, Search, SearchX } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { getOrder, listOrders } from '../features/orders/api/orders'
+import { DemoReset } from '../features/orders/components/DemoReset'
 import { OrderCard } from '../features/orders/components/OrderCard'
 import { OrderList } from '../features/orders/components/OrderList'
 import { ApiError } from '../shared/api/client'
@@ -126,11 +127,13 @@ export function OrdersPage() {
                 {term && <Button onClick={() => setSearch('')}>Сбросить поиск</Button>}
               </div>
             )}
+            <DemoReset />
           </aside>
         )}
         {selected ? (
           <div className="document">
             <Details key={selected} number={selected} />
+            {!showList && <DemoReset />}
           </div>
         ) : splitView && list.isSuccess && (
           <div className="mx-auto my-20 text-muted">
