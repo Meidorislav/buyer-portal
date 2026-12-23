@@ -15,6 +15,7 @@ func New(address string, repository *orders.Repository) *http.Server {
 	handlers := orderHandlers{repository: repository}
 	mux.HandleFunc("GET /api/v1/orders", handlers.list)
 	mux.HandleFunc("GET /api/v1/orders/{number}", handlers.detail)
+	mux.HandleFunc("GET /api/v1/orders/{number}/invoice", handlers.invoice)
 
 	return &http.Server{
 		Addr:              address,

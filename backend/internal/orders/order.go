@@ -17,6 +17,7 @@ type Detail struct {
 	TotalCount         int64       `json:"totalCount"`
 	TotalKopecks       json.Number `json:"totalKopecks"`
 	TotalIsPreliminary bool        `json:"totalIsPreliminary"`
+	HasIssuedInvoice   bool        `json:"-"`
 }
 
 type Payer struct {

@@ -1,8 +1,10 @@
 package httpserver_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -44,9 +46,13 @@ func TestOrdersAPI(t *testing.T) {
 			PaymentStatus string `json:"paymentStatus"`
 		}
 		list := getJSON[[]summary](t, handler, "/api/v1/orders", http.StatusOK)
-		want := summary{Number: "853933", Stage: "matching", PaymentStatus: "unpaid"}
-		if !slices.Contains(list, want) {
-			t.Errorf("list = %+v, want an entry matching %+v", list, want)
+		for _, want := range []summary{
+			{Number: "853933", Stage: "matching", PaymentStatus: "unpaid"},
+			{Number: "853934", Stage: "invoice_issued", PaymentStatus: "unpaid"},
+		} {
+			if !slices.Contains(list, want) {
+				t.Errorf("list = %+v, want an entry matching %+v", list, want)
+			}
 		}
 	})
 
@@ -56,10 +62,11 @@ func TestOrdersAPI(t *testing.T) {
 			Payer  struct {
 				INN string `json:"inn"`
 			} `json:"payer"`
-			ProcessedCount     int   `json:"processedCount"`
-			TotalCount         int   `json:"totalCount"`
-			TotalKopecks       int64 `json:"totalKopecks"`
-			TotalIsPreliminary bool  `json:"totalIsPreliminary"`
+			ProcessedCount     int    `json:"processedCount"`
+			TotalCount         int    `json:"totalCount"`
+			TotalKopecks       int64  `json:"totalKopecks"`
+			TotalIsPreliminary bool   `json:"totalIsPreliminary"`
+			InvoiceURL         string `json:"invoiceUrl"`
 			Items              []struct {
 				LineNumber       int             `json:"lineNumber"`
 				Status           string          `json:"status"`
@@ -77,6 +84,9 @@ func TestOrdersAPI(t *testing.T) {
 		if order.TotalKopecks != 13178600 || !order.TotalIsPreliminary {
 			t.Errorf("total = %d, preliminary = %t, want 13178600 and true", order.TotalKopecks, order.TotalIsPreliminary)
 		}
+		if order.InvoiceURL != "" {
+			t.Errorf("order on matching stage has an invoice URL: %q", order.InvoiceURL)
+		}
 		if len(order.Items) != 10 {
 			t.Fatalf("item count = %d, want 10", len(order.Items))
 		}
@@ -87,6 +97,49 @@ func TestOrdersAPI(t *testing.T) {
 		if string(pending.UnitPriceKopecks) != "null" || string(pending.LineTotalKopecks) != "null" {
 			t.Errorf("pending item price = %s, total = %s, want null for both",
 				pending.UnitPriceKopecks, pending.LineTotalKopecks)
+		}
+	})
+
+	t.Run("issued invoice downloads as PDF", func(t *testing.T) {
+		type detail struct {
+			ProcessedCount     int    `json:"processedCount"`
+			TotalCount         int    `json:"totalCount"`
+			TotalKopecks       int64  `json:"totalKopecks"`
+			TotalIsPreliminary bool   `json:"totalIsPreliminary"`
+			InvoiceURL         string `json:"invoiceUrl"`
+		}
+		order := getJSON[detail](t, handler, "/api/v1/orders/853934", http.StatusOK)
+		if order.ProcessedCount != 3 || order.TotalCount != 3 || order.TotalKopecks != 5018400 || order.TotalIsPreliminary {
+			t.Errorf("issued order = %+v, want 3 matched items and a final total of 5018400", order)
+		}
+		if order.InvoiceURL != "/api/v1/orders/853934/invoice" {
+			t.Fatalf("invoice URL = %q", order.InvoiceURL)
+		}
+
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, order.InvoiceURL, nil))
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("download returned %d: %s", recorder.Code, recorder.Body)
+		}
+		if got := recorder.Header().Get("Content-Type"); got != "application/pdf" {
+			t.Errorf("download Content-Type = %q, want application/pdf", got)
+		}
+		disposition, parameters, err := mime.ParseMediaType(recorder.Header().Get("Content-Disposition"))
+		if err != nil || disposition != "attachment" || parameters["filename"] != "invoice-demo-853934.pdf" {
+			t.Errorf("unexpected Content-Disposition: %q", recorder.Header().Get("Content-Disposition"))
+		}
+		if !bytes.HasPrefix(recorder.Body.Bytes(), []byte("%PDF-")) {
+			t.Error("download body is missing the PDF signature")
+		}
+	})
+
+	t.Run("unissued and unknown invoices return 404", func(t *testing.T) {
+		for _, number := range []string{"853933", "nonexistent"} {
+			path := "/api/v1/orders/" + number + "/invoice"
+			body := getJSON[map[string]string](t, handler, path, http.StatusNotFound)
+			if body["error"] != "invoice not found" {
+				t.Errorf("GET %s error = %q, want invoice not found", path, body["error"])
+			}
 		}
 	})
 

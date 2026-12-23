@@ -41,7 +41,10 @@ func (r *Repository) FindByNumber(ctx context.Context, number string) (Detail, e
 			       o.payer_name, o.payer_inn, o.payer_kpp, o.payer_address, o.payer_email,
 			       progress.processed_count, progress.total_count, progress.total_kopecks,
 			       (o.stage IN ('received', 'matching', 'offer_review')
-			           OR progress.processed_count < progress.total_count) AS total_is_preliminary
+			           OR progress.processed_count < progress.total_count) AS total_is_preliminary,
+			       EXISTS (
+			           SELECT 1 FROM invoices i WHERE i.order_id = o.id AND i.issued_at IS NOT NULL
+			       ) AS has_issued_invoice
 			FROM orders o
 			CROSS JOIN LATERAL (
 			    SELECT count(*) FILTER (WHERE status = 'matched') AS processed_count,
@@ -54,6 +57,7 @@ func (r *Repository) FindByNumber(ctx context.Context, number string) (Detail, e
 			&id, &detail.Number, &detail.Stage, &detail.PaymentStatus, &detail.Currency,
 			&detail.Payer.Name, &detail.Payer.INN, &detail.Payer.KPP, &detail.Payer.Address, &detail.Payer.Email,
 			&detail.ProcessedCount, &detail.TotalCount, &detail.TotalKopecks, &detail.TotalIsPreliminary,
+			&detail.HasIssuedInvoice,
 		)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
@@ -82,4 +86,17 @@ func (r *Repository) FindByNumber(ctx context.Context, number string) (Detail, e
 		return Detail{}, err
 	}
 	return detail, nil
+}
+
+func (r *Repository) FindIssuedInvoiceFile(ctx context.Context, number string) (string, error) {
+	var fileKey string
+	err := r.pool.QueryRow(ctx, `
+		SELECT i.file_key
+		FROM invoices i
+		JOIN orders o ON o.id = i.order_id
+		WHERE o.number = $1 AND i.issued_at IS NOT NULL`, number).Scan(&fileKey)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return fileKey, err
 }

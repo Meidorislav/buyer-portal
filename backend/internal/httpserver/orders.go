@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 
 	"github.com/Meidorislav/buyer-portal/backend/internal/orders"
 )
@@ -15,6 +16,11 @@ type orderHandlers struct {
 
 type errorResponse struct {
 	Error string `json:"error"`
+}
+
+type orderDetailResponse struct {
+	orders.Detail
+	InvoiceURL string `json:"invoiceUrl,omitempty"`
 }
 
 func (h orderHandlers) list(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +44,11 @@ func (h orderHandlers) detail(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "internal server error"})
 		return
 	}
-	writeJSON(w, http.StatusOK, order)
+	response := orderDetailResponse{Detail: order}
+	if order.HasIssuedInvoice {
+		response.InvoiceURL = "/api/v1/orders/" + url.PathEscape(order.Number) + "/invoice"
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
