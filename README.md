@@ -89,6 +89,8 @@ Buyer portal prototype for Plazma Online — technical assessment.
 - `GET /api/v1/orders/{number}` — детали заявки.
 - `GET /api/v1/orders/{number}/invoice` — скачать PDF счёта.
 - `POST /api/v1/orders/{number}/offer-decision` — подтвердить предложение или вернуть на подбор.
+- `POST /api/v1/demo/reset` — вернуть заявку № 853935 на согласование и удалить её счёт.
+- `GET /healthz` — проверить доступность сервера (`204 No Content`).
 
 ### Запуск и деплой
 
