@@ -6,6 +6,7 @@ import { currencyFormatter, stages } from '../presentation'
 import type { OrderDetails } from '../types'
 import { OrderTimeline } from './OrderTimeline'
 import { OrderContents } from './OrderContents'
+import { OfferReview } from './OfferReview'
 import { PayerDetails } from './PayerDetails'
 
 function CopyNumber({ number }: { number: string }) {
@@ -65,7 +66,11 @@ export function OrderCard({ order }: { order: OrderDetails }) {
           <dl className="summary">
             <div>
               <dt>{order.totalIsPreliminary ? 'Предварительная сумма' : 'Итоговая сумма'}</dt>
-              <dd>{currencyFormatter(order.currency).format(order.totalKopecks / 100)}</dd>
+              <dd>
+                {order.processedCount > 0
+                  ? currencyFormatter(order.currency).format(order.totalKopecks / 100)
+                  : <span className="text-xl">Пока неизвестна</span>}
+              </dd>
             </div>
             <div>
               <dt>Подобрано</dt>
@@ -79,6 +84,7 @@ export function OrderCard({ order }: { order: OrderDetails }) {
           <p className="notice">
             <Info size={16} aria-hidden />{stageNote(order)}
           </p>
+          <OfferReview order={order} />
         </div>
       </header>
       <OrderTimeline order={order} />
