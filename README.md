@@ -94,9 +94,11 @@ Buyer portal prototype for Plazma Online — technical assessment.
 
 ### Запуск и деплой
 
-Локально выполните 
-```
-cp .env_example .env` и `docker compose up --build
+Для локального запуска нужен Docker с Compose.
+
+```bash
+cp .env_example .env
+docker compose up --build
 ```
 
 Интерфейс откроется на [localhost:5173](http://localhost:5173). Compose автоматически
@@ -105,6 +107,27 @@ cp .env_example .env` и `docker compose up --build
 Демо доступно на [buyer-portal.meidori.tech](https://buyer-portal.meidori.tech).
 На сервере nginx принимает HTTPS и проксирует запросы в контейнер фронтенда через
 `127.0.0.1:18080`. Go и PostgreSQL доступны внутри сети Compose.
+
+**Первая настройка сервера**
+
+1. На сервере с Docker, Compose, Git и nginx клонируйте репозиторий и установите скрипт деплоя.
+
+   ```bash
+   sudo git clone https://github.com/Meidorislav/buyer-portal.git /opt/buyer-portal/app
+   sudo install -m 0755 /opt/buyer-portal/app/deploy/deploy.sh /usr/local/sbin/deploy-buyer-portal
+   ```
+
+2. Создайте `/opt/buyer-portal/.env` и задайте пароль PostgreSQL.
+
+   ```dotenv
+   FRONTEND_PORT=18080
+   POSTGRES_DB=buyer_portal
+   POSTGRES_USER=buyer_portal
+   POSTGRES_PASSWORD=your_postgres_password
+   ```
+
+3. Направьте домен на IP сервера через DNS. Настройте TLS-сертификат и nginx для этого домена с прокси на `http://127.0.0.1:18080` и передачей заголовка `Host`.
+4. В GitHub создайте окружение `production` и задайте переменные `DEPLOY_HOST` (SSH-хост), `DEPLOY_KNOWN_HOSTS` (запись хоста в формате `known_hosts`) и `DEPLOY_URL` (HTTPS-адрес демо). Сохраните приватный ключ как секрет `DEPLOY_SSH_KEY`, а публичный добавьте в `/root/.ssh/authorized_keys` сервера с опциями `restrict,command="/usr/local/sbin/deploy-buyer-portal"`.
 
 При pull request в `main` GitHub Actions запускает тесты и `go vet` для Go,
 а для фронтенда устанавливает зависимости из lock-файла, запускает линтер и сборку.
@@ -117,8 +140,3 @@ cp .env_example .env` и `docker compose up --build
 через `compose.yml` и `compose.prod.yml`. Compose запускает миграции перед стартом Go.
 Данные PostgreSQL остаются в томе `buyer-portal_postgres_data`. После обновления
 GitHub Actions проверяет главную страницу, `/healthz` и `/api/v1/orders` по HTTPS.
-
-Конфигурация GitHub хранится в окружении `production`: адрес SSH
-`DEPLOY_HOST`, ключ хоста `DEPLOY_KNOWN_HOSTS`, адрес сайта `DEPLOY_URL` и секрет
-`DEPLOY_SSH_KEY`. SSH-ключ окружения ограничен запуском скрипта деплоя.
-Пароль PostgreSQL хранится на сервере в `/opt/buyer-portal/.env`.
