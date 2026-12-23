@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Meidorislav/buyer-portal/backend/internal/httpserver"
+	"github.com/Meidorislav/buyer-portal/backend/internal/orders"
 	"github.com/Meidorislav/buyer-portal/backend/internal/postgres"
 )
 
@@ -29,7 +30,7 @@ func Run() error {
 		port = "8080"
 	}
 
-	server := httpserver.New(":" + port)
+	server := httpserver.New(":"+port, orders.NewRepository(pool))
 	serverErr := make(chan error, 1)
 	slog.Info("starting HTTP server", "address", server.Addr)
 	go func() {

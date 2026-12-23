@@ -1,0 +1,117 @@
+package httpserver_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/Meidorislav/buyer-portal/backend/internal/httpserver"
+	"github.com/Meidorislav/buyer-portal/backend/internal/orders"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func TestOrdersAPI(t *testing.T) {
+	databaseURL := os.Getenv("TEST_DATABASE_URL")
+	if databaseURL == "" {
+		t.Skip("set TEST_DATABASE_URL to a PostgreSQL database with the project migrations applied")
+	}
+	config, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		t.Fatalf("parse test database configuration: %v", err)
+	}
+	config.ConnConfig.ConnectTimeout = 5 * time.Second
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatalf("create test database pool: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	if err := pool.Ping(ctx); err != nil {
+		t.Fatalf("connect to test database: %v", err)
+	}
+	handler := httpserver.New(":0", orders.NewRepository(pool)).Handler
+
+	t.Run("list contains the demo order", func(t *testing.T) {
+		type summary struct {
+			Number        string `json:"number"`
+			Stage         string `json:"stage"`
+			PaymentStatus string `json:"paymentStatus"`
+		}
+		list := getJSON[[]summary](t, handler, "/api/v1/orders", http.StatusOK)
+		want := summary{Number: "853933", Stage: "matching", PaymentStatus: "unpaid"}
+		if !slices.Contains(list, want) {
+			t.Errorf("list = %+v, want an entry matching %+v", list, want)
+		}
+	})
+
+	t.Run("detail includes the provisional total and pending item", func(t *testing.T) {
+		type detail struct {
+			Number string `json:"number"`
+			Payer  struct {
+				INN string `json:"inn"`
+			} `json:"payer"`
+			ProcessedCount     int   `json:"processedCount"`
+			TotalCount         int   `json:"totalCount"`
+			TotalKopecks       int64 `json:"totalKopecks"`
+			TotalIsPreliminary bool  `json:"totalIsPreliminary"`
+			Items              []struct {
+				LineNumber       int             `json:"lineNumber"`
+				Status           string          `json:"status"`
+				UnitPriceKopecks json.RawMessage `json:"unitPriceKopecks"`
+				LineTotalKopecks json.RawMessage `json:"lineTotalKopecks"`
+			} `json:"items"`
+		}
+		order := getJSON[detail](t, handler, "/api/v1/orders/853933", http.StatusOK)
+		if order.Number != "853933" || order.Payer.INN != "0000000000" {
+			t.Errorf("order number = %q, payer INN = %q", order.Number, order.Payer.INN)
+		}
+		if order.ProcessedCount != 9 || order.TotalCount != 10 {
+			t.Errorf("processed = %d, total = %d, want 9 of 10", order.ProcessedCount, order.TotalCount)
+		}
+		if order.TotalKopecks != 13178600 || !order.TotalIsPreliminary {
+			t.Errorf("total = %d, preliminary = %t, want 13178600 and true", order.TotalKopecks, order.TotalIsPreliminary)
+		}
+		if len(order.Items) != 10 {
+			t.Fatalf("item count = %d, want 10", len(order.Items))
+		}
+		pending := order.Items[9]
+		if pending.LineNumber != 10 || pending.Status != "pending" {
+			t.Errorf("last item = %+v, want pending line 10", pending)
+		}
+		if string(pending.UnitPriceKopecks) != "null" || string(pending.LineTotalKopecks) != "null" {
+			t.Errorf("pending item price = %s, total = %s, want null for both",
+				pending.UnitPriceKopecks, pending.LineTotalKopecks)
+		}
+	})
+
+	t.Run("unknown order returns 404", func(t *testing.T) {
+		body := getJSON[map[string]string](t, handler, "/api/v1/orders/nonexistent", http.StatusNotFound)
+		if body["error"] != "order not found" {
+			t.Errorf("error response = %q, want %q", body["error"], "order not found")
+		}
+	})
+}
+
+func getJSON[T any](t *testing.T, handler http.Handler, path string, status int) T {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != status {
+		t.Fatalf("GET %s returned %d, want %d: %s", path, recorder.Code, status, recorder.Body)
+	}
+	if got := recorder.Header().Get("Content-Type"); got != "application/json" {
+		t.Errorf("GET %s Content-Type = %q, want application/json", path, got)
+	}
+	var body T
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode GET %s response: %v", path, err)
+	}
+	return body
+}
