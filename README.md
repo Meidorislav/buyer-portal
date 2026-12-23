@@ -63,3 +63,10 @@ Buyer portal prototype for Plazma Online — technical assessment.
 ### ER-диаграмма PostgreSQL
 
 ![ER-диаграмма базы данных кабинета покупателя](docs/erd.png)
+
+### API
+
+- `GET /api/v1/orders` — список заявок.
+- `GET /api/v1/orders/{number}` — детали заявки.
+- `GET /api/v1/orders/{number}/invoice` — скачать PDF счёта.
+- `POST /api/v1/orders/{number}/offer-decision` — подтвердить предложение или вернуть на подбор.
