@@ -1,0 +1,10 @@
+services:
+  frontend:
+    build:
+      target: development
+    environment:
+      API_PROXY_TARGET: http://backend:8080
+    volumes:
+      - ./frontend/src:/app/src:ro
+      - ./frontend/index.html:/app/index.html:ro
+      - ./frontend/vite.config.ts:/app/vite.config.ts:ro
