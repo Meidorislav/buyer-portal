@@ -1,0 +1,82 @@
+.contents-table {
+  font-size: .875rem;
+  line-height: 1.45;
+}
+.contents-table, .contents-table tbody { display: block; }
+.contents-table thead {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  overflow: hidden;
+}
+.contents-table tbody tr {
+  position: relative;
+  display: grid;
+  padding-block: 1.125rem;
+  gap: .875rem;
+}
+.contents-table tbody tr + tr { border-top: 1px solid var(--line); }
+.contents-table .line-number {
+  position: absolute;
+  top: 1.125rem;
+  right: 0;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.contents-table .desktop-label { display: none; }
+.contents-table :is(.request, .offer) { overflow-wrap: anywhere; text-wrap: pretty; }
+.contents-table .request { font-weight: 500; }
+.contents-table .mobile-label { color: var(--muted); font-weight: 400; }
+.contents-table .request .mobile-label { padding-right: 4rem; }
+.contents-table .product-name { display: block; font-size: 1rem; margin-top: .2rem; }
+.contents-table .sku { display: block; font-size: .8125rem; color: var(--muted); margin-top: .2rem; }
+.contents-table .shipping {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  margin-top: .625rem;
+  color: var(--muted);
+}
+.contents-table .shipping svg { margin-top: .15rem; }
+.contents-table .shipping-label { display: block; font-weight: 500; color: var(--ink); }
+.contents-table .stage-label { margin-top: .25rem; }
+.contents-table .offer .mobile-label { display: block; }
+.contents-table .line-amount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .25rem .625rem;
+}
+.contents-table .line-amount strong { font-size: 1rem; }
+
+/* The order panel shares its row with the timeline on larger screens. */
+@container (min-width: 32rem) {
+  .contents-table { display: table; margin-top: .875rem; }
+  .contents-table thead {
+    position: static;
+    clip-path: none;
+    width: auto;
+    background: var(--hover);
+    color: var(--muted);
+  }
+  .contents-table thead th { padding: .625rem .5rem; font-weight: 500; }
+  .contents-table tbody { display: table-row-group; }
+  .contents-table tbody tr { display: table-row; }
+  .contents-table tbody tr:hover { background: var(--hover); }
+  .contents-table tbody :is(td, th) { padding: 1rem .5rem; vertical-align: top; }
+  .contents-table .line-number { position: static; }
+  .contents-table .request { width: 32%; }
+  .contents-table .offer { width: 40%; }
+  .contents-table .desktop-label { display: inline; }
+  .contents-table .mobile-label, .contents-table .offer .mobile-label { display: none; }
+  .contents-table .product-name { margin: 0; font-size: inherit; }
+  .contents-table .stage-label { margin: 0; }
+  .contents-table .line-amount {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    text-align: right;
+  }
+  .contents-table .line-amount > span { text-wrap: balance; }
+  .contents-table .line-amount strong { font-size: inherit; }
+}

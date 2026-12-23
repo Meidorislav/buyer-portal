@@ -1,0 +1,75 @@
+.decision-buttons {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: .625rem;
+}
+.decision-buttons button { min-height: 2.75rem; }
+.decision-buttons .decision-primary {
+  background: color-mix(in srgb, var(--selected), var(--focus) 8%);
+  color: var(--ink);
+  box-shadow: var(--shadow), inset 0 0 0 1px var(--line);
+}
+.decision-buttons .decision-primary:hover { background: color-mix(in srgb, var(--selected), var(--focus) 16%); }
+
+html:has(.decision-dialog[open]) { overflow: hidden; }
+.decision-dialog {
+  color: var(--ink);
+  background: var(--header);
+  backdrop-filter: blur(28px) saturate(.85);
+  box-shadow: var(--shadow), 0 24px 80px #0e171f30;
+  border-radius: 22px;
+  margin: auto;
+  width: min(100% - 1.5rem, 32rem);
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  overscroll-behavior: contain;
+}
+.decision-dialog[open] { display: flex; flex-direction: column; }
+.decision-dialog::backdrop {
+  background: rgb(12 20 25 / 38%);
+  backdrop-filter: blur(5px);
+}
+.decision-dialog header, .decision-dialog footer { padding: 1rem var(--gutter); }
+.decision-items {
+  min-height: 6rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--line);
+  padding: .5rem;
+  font-size: .9375rem;
+}
+.decision-items li > * {
+  padding: .75rem calc(var(--gutter) - .5rem);
+  display: flex;
+  gap: .75rem;
+  border-radius: 12px;
+}
+.decision-items label { cursor: pointer; }
+.decision-items label:hover { background: var(--hover); }
+.decision-items label:has(:checked) {
+  background: var(--selected);
+  box-shadow: var(--shadow), inset 0 0 0 1px var(--line);
+}
+.decision-items input {
+  cursor: pointer;
+  accent-color: var(--focus);
+  flex-shrink: 0;
+  height: 1.125rem;
+  width: 1.125rem;
+  margin-top: .15rem;
+}
+@media (width >= 32rem) {
+  .decision-buttons { flex-direction: row; flex-wrap: wrap; }
+  .decision-dialog .decision-buttons { flex-direction: row-reverse; }
+}
+@media (width >= 40rem) and (pointer: fine) {
+  .decision-buttons button { min-height: 2.25rem; }
+}
+@media (height < 30rem) {
+  .decision-dialog[open] { display: block; }
+  .decision-dialog footer { position: sticky; bottom: 0; background: var(--header); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .decision-dialog, .decision-dialog::backdrop { backdrop-filter: none; }
+}

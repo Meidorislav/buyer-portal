@@ -59,3 +59,12 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 		slog.Error("write JSON response", "error", err)
 	}
 }
+
+func (h orderHandlers) resetDemo(w http.ResponseWriter, r *http.Request) {
+	if err := h.repository.ResetDemo(r.Context()); err != nil {
+		slog.ErrorContext(r.Context(), "reset demo", "error", err)
+		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "internal server error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
