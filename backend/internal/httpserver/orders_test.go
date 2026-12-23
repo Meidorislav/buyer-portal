@@ -63,6 +63,7 @@ func TestOrdersAPI(t *testing.T) {
 
 	t.Run("detail includes the provisional total and pending item", func(t *testing.T) {
 		type detail struct {
+			workflowResponse
 			Number string `json:"number"`
 			Payer  struct {
 				INN string `json:"inn"`
@@ -80,6 +81,7 @@ func TestOrdersAPI(t *testing.T) {
 			} `json:"items"`
 		}
 		order := getJSON[detail](t, handler, "/api/v1/orders/853933", http.StatusOK)
+		assertWorkflow(t, order.workflowResponse, []string{"created", "received"}, "offer_review", nil)
 		if order.Number != "853933" || order.Payer.INN != "0000000000" {
 			t.Errorf("order number = %q, payer INN = %q", order.Number, order.Payer.INN)
 		}
@@ -107,6 +109,7 @@ func TestOrdersAPI(t *testing.T) {
 
 	t.Run("issued invoice downloads as PDF", func(t *testing.T) {
 		type detail struct {
+			workflowResponse
 			ProcessedCount     int    `json:"processedCount"`
 			TotalCount         int    `json:"totalCount"`
 			TotalKopecks       int64  `json:"totalKopecks"`
@@ -114,6 +117,8 @@ func TestOrdersAPI(t *testing.T) {
 			InvoiceURL         string `json:"invoiceUrl"`
 		}
 		order := getJSON[detail](t, handler, "/api/v1/orders/853934", http.StatusOK)
+		assertWorkflow(t, order.workflowResponse, []string{"created", "received", "matching", "offer_review", "invoice_pending"},
+			"invoice_paid", []string{"download_invoice"})
 		if order.ProcessedCount != 3 || order.TotalCount != 3 || order.TotalKopecks != 5018400 || order.TotalIsPreliminary {
 			t.Errorf("issued order = %+v, want 3 matched items and a final total of 5018400", order)
 		}
@@ -154,6 +159,25 @@ func TestOrdersAPI(t *testing.T) {
 			t.Errorf("error response = %q, want %q", body["error"], "order not found")
 		}
 	})
+}
+
+type workflowResponse struct {
+	CompletedStages  []string `json:"completedStages"`
+	NextStage        *string  `json:"nextStage"`
+	AvailableActions []string `json:"availableActions"`
+}
+
+func assertWorkflow(t *testing.T, workflow workflowResponse, completed []string, next string, actions []string) {
+	t.Helper()
+	if !slices.Equal(workflow.CompletedStages, completed) {
+		t.Errorf("completedStages = %v, want %v", workflow.CompletedStages, completed)
+	}
+	if workflow.NextStage == nil || *workflow.NextStage != next {
+		t.Errorf("nextStage mismatch, want %q", next)
+	}
+	if workflow.AvailableActions == nil || !slices.Equal(workflow.AvailableActions, actions) {
+		t.Errorf("availableActions = %#v, want %v", workflow.AvailableActions, actions)
+	}
 }
 
 func getJSON[T any](t *testing.T, handler http.Handler, path string, status int) T {

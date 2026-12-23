@@ -19,9 +19,17 @@ import (
 
 func TestOfferDecisionAPI(t *testing.T) {
 	pool, handler := openOrdersTestAPI(t)
+	type detail struct {
+		orders.Detail
+		workflowResponse
+	}
 
 	t.Run("approval prepares the invoice and consumes the offer", func(t *testing.T) {
 		offer := createTestOffer(t, pool)
+		path := "/api/v1/orders/" + offer.number
+		initial := getJSON[detail](t, handler, path, http.StatusOK)
+		assertWorkflow(t, initial.workflowResponse, []string{"created", "received", "matching"},
+			"invoice_pending", []string{"approve_offer", "return_for_matching"})
 		response := postOfferDecision(t.Context(), handler, offer.number, `{"decision":"approve"}`)
 		if response.Code != http.StatusOK {
 			t.Fatalf("approve returned %d: %s", response.Code, response.Body)
@@ -34,11 +42,13 @@ func TestOfferDecisionAPI(t *testing.T) {
 		if summary != want {
 			t.Errorf("approve returned %+v, want %+v", summary, want)
 		}
-		order := getJSON[orders.Detail](t, handler, "/api/v1/orders/"+offer.number, http.StatusOK)
+		order := getJSON[detail](t, handler, path, http.StatusOK)
+		assertWorkflow(t, order.workflowResponse, []string{"created", "received", "matching", "offer_review"},
+			"invoice_issued", nil)
 		if order.Stage != "invoice_pending" || order.TotalIsPreliminary || order.TotalKopecks != "5000" {
 			t.Errorf("approved order = %+v", order)
 		}
-		getJSON[map[string]string](t, handler, "/api/v1/orders/"+offer.number+"/invoice", http.StatusNotFound)
+		getJSON[map[string]string](t, handler, path+"/invoice", http.StatusNotFound)
 		retry := postOfferDecision(t.Context(), handler, offer.number, `{"decision":"approve"}`)
 		if retry.Code != http.StatusConflict {
 			t.Errorf("repeated decision returned %d, want 409: %s", retry.Code, retry.Body)
@@ -56,7 +66,8 @@ func TestOfferDecisionAPI(t *testing.T) {
 		if response.Code != http.StatusOK {
 			t.Fatalf("reject returned %d: %s", response.Code, response.Body)
 		}
-		order := getJSON[orders.Detail](t, handler, "/api/v1/orders/"+offer.number, http.StatusOK)
+		order := getJSON[detail](t, handler, "/api/v1/orders/"+offer.number, http.StatusOK)
+		assertWorkflow(t, order.workflowResponse, []string{"created", "received"}, "offer_review", nil)
 		if order.Stage != "matching" || order.ProcessedCount != 1 || order.TotalKopecks != "3000" || len(order.Items) != 2 {
 			t.Fatalf("order returned for matching = %+v", order)
 		}

@@ -20,6 +20,7 @@ type errorResponse struct {
 
 type orderDetailResponse struct {
 	orders.Detail
+	orders.Workflow
 	InvoiceURL string `json:"invoiceUrl,omitempty"`
 }
 
@@ -44,7 +45,7 @@ func (h orderHandlers) detail(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "internal server error"})
 		return
 	}
-	response := orderDetailResponse{Detail: order}
+	response := orderDetailResponse{Detail: order, Workflow: order.Workflow()}
 	if order.HasIssuedInvoice {
 		response.InvoiceURL = "/api/v1/orders/" + url.PathEscape(order.Number) + "/invoice"
 	}
