@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import * as Tabs from '@radix-ui/react-tabs'
-import { Check, Copy, Info } from 'lucide-react'
+import { Check, Copy, Download, Info } from 'lucide-react'
 import { Button } from '../../../shared/ui/Button'
 import { currencyFormatter, stages } from '../presentation'
 import type { OrderDetails } from '../types'
@@ -85,6 +85,14 @@ export function OrderCard({ order }: { order: OrderDetails }) {
             <Info size={16} aria-hidden />{stageNote(order)}
           </p>
           <OfferReview order={order} />
+          {order.availableActions.includes('download_invoice') && order.invoiceUrl && (
+            <Button asChild className="mt-4 w-full sm:w-auto">
+              <a href={order.invoiceUrl} download>
+                <Download size={17} aria-hidden />
+                Скачать счёт (PDF)
+              </a>
+            </Button>
+          )}
         </div>
       </header>
       <OrderTimeline order={order} />
