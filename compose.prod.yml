@@ -1,0 +1,11 @@
+services:
+  frontend:
+    restart: unless-stopped
+
+  backend:
+    restart: unless-stopped
+    ports: !reset []
+
+  postgres:
+    restart: unless-stopped
+    ports: !reset []
