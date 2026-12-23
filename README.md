@@ -2,10 +2,29 @@
 
 Buyer portal prototype for Plazma Online — technical assessment.
 
+- [Демо приложения](https://buyer-portal.meidori.tech)
+- [Репозиторий на GitHub](https://github.com/Meidorislav/buyer-portal)
 - [Assessment brief](brief.md)
 - [Supplied positions CSV](data/positions.csv)
 - [Demo order data](data/order.json)
 - [Demo invoice PDF](data/invoice-demo.pdf)
+
+### Оглавление
+
+- [Как проверить демо](#как-проверить-демо)
+- [Функциональные требования](#функциональные-требования)
+- [Нефункциональные требования](#нефункциональные-требования)
+- [Статусы (State Machine)](#статусы-state-machine)
+- [Упрощенная диаграмма контейнеров (C4 Level 2)](#упрощенная-диаграмма-контейнеров-c4-level-2)
+- [ER-диаграмма PostgreSQL](#er-диаграмма-postgresql)
+- [API](#api)
+- [Запуск и деплой](#запуск-и-деплой)
+
+### Как проверить демо
+
+1. [Заявка № 853933](https://buyer-portal.meidori.tech/orders/853933) — «Подбор товаров». Проверьте, что подобраны 9 из 10 позиций, цена оставшейся пока неизвестна, а предварительный итог составляет 131 786 ₽.
+2. [Заявка № 853934](https://buyer-portal.meidori.tech/orders/853934) — «Счёт выставлен». Нажмите «Скачать счёт (PDF)» и проверьте, что статус оплаты отдельно указан как «Не оплачено».
+3. [Заявка № 853935](https://buyer-portal.meidori.tech/orders/853935) — «На согласовании». Если заявку уже меняли, нажмите «Сбросить демо». Подтвердите предложение и скачайте сформированный PDF. Затем снова сбросьте демо, выберите позицию и верните её на подбор. Проверьте, что заявка перешла в «Подбор товаров», цена выбранной позиции скрылась, а итог пересчитался.
 
 ### Функциональные требования 
 
@@ -73,7 +92,11 @@ Buyer portal prototype for Plazma Online — technical assessment.
 
 ### Запуск и деплой
 
-Локально выполните `cp .env_example .env` и `docker compose up --build`.
+Локально выполните 
+```
+cp .env_example .env` и `docker compose up --build
+```
+
 Интерфейс откроется на [localhost:5173](http://localhost:5173). Compose автоматически
 подключает `compose.override.yml` с Vite для разработки.
 
