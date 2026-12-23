@@ -63,7 +63,7 @@ func (r *Repository) DecideOffer(ctx context.Context, number string, decision Of
 		if err != nil {
 			return fmt.Errorf("lock order: %w", err)
 		}
-		if stage != stageOfferReview {
+		if stage != stageOfferReview && !(stage == stageInvoicePending && decision.Decision == approveOffer) {
 			return ErrOfferNotReviewable
 		}
 
@@ -77,16 +77,18 @@ func (r *Repository) DecideOffer(ctx context.Context, number string, decision Of
 		if err != nil {
 			return fmt.Errorf("check offer state: %w", err)
 		}
-		if !canReviewOffer(stage, complete, issuedInvoice) {
+		if !complete || issuedInvoice {
 			return ErrOfferNotReviewable
 		}
 
-		nextStage := stageInvoicePending
+		nextStage := stageInvoiceIssued
 		if decision.Decision == rejectOffer {
 			if err := returnItemsForMatching(ctx, tx, orderID, decision.ItemIDs); err != nil {
 				return err
 			}
 			nextStage = stageMatching
+		} else if err := issueInvoice(ctx, tx, orderID, number); err != nil {
+			return err
 		}
 
 		return tx.QueryRow(ctx, `

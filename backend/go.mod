@@ -2,7 +2,11 @@ module github.com/Meidorislav/buyer-portal/backend
 
 go 1.27.3
 
-require github.com/jackc/pgx/v5 v5.13.0
+require (
+	codeberg.org/go-pdf/fpdf v0.12.0
+	github.com/jackc/pgx/v5 v5.13.0
+	golang.org/x/image v0.40.0
+)
 
 require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect

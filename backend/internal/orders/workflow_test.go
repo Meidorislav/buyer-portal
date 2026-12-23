@@ -42,7 +42,7 @@ func TestWorkflowAvailableActions(t *testing.T) {
 		{name: "incomplete offer", stage: "offer_review", processed: 1, total: 2},
 		{name: "empty offer", stage: "offer_review"},
 		{name: "offer already invoiced", stage: "offer_review", processed: 2, total: 2, invoiceIssued: true, want: []string{"download_invoice"}},
-		{name: "invoice in preparation", stage: "invoice_pending", processed: 2, total: 2},
+		{name: "invoice in preparation", stage: "invoice_pending", processed: 2, total: 2, want: []string{"issue_invoice"}},
 		{name: "issued invoice", stage: "invoice_issued", processed: 2, total: 2, invoiceIssued: true, want: []string{"download_invoice"}},
 		{name: "invoice file unavailable", stage: "invoice_issued", processed: 2, total: 2},
 		{name: "invoice after delivery", stage: "delivered", processed: 2, total: 2, invoiceIssued: true, want: []string{"download_invoice"}},

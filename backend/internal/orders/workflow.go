@@ -6,6 +6,7 @@ const (
 	stageMatching       = "matching"
 	stageOfferReview    = "offer_review"
 	stageInvoicePending = "invoice_pending"
+	stageInvoiceIssued  = "invoice_issued"
 )
 
 var workflowStages = [...]string{
@@ -14,7 +15,7 @@ var workflowStages = [...]string{
 	stageMatching,
 	stageOfferReview,
 	stageInvoicePending,
-	"invoice_issued",
+	stageInvoiceIssued,
 	"invoice_paid",
 	"awaiting_delivery",
 	"delivered",
@@ -39,6 +40,10 @@ func (d Detail) Workflow() Workflow {
 	offerComplete := d.TotalCount > 0 && d.ProcessedCount == d.TotalCount
 	if canReviewOffer(d.Stage, offerComplete, d.HasIssuedInvoice) {
 		workflow.AvailableActions = append(workflow.AvailableActions, "approve_offer", "return_for_matching")
+	}
+	// An order approved before the PDF generation was introduced can finish invoicing on retry.
+	if d.Stage == stageInvoicePending && offerComplete && !d.HasIssuedInvoice {
+		workflow.AvailableActions = append(workflow.AvailableActions, "issue_invoice")
 	}
 	if d.HasIssuedInvoice {
 		workflow.AvailableActions = append(workflow.AvailableActions, "download_invoice")

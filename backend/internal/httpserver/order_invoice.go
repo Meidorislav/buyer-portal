@@ -14,7 +14,7 @@ import (
 )
 
 func (h orderHandlers) invoice(w http.ResponseWriter, r *http.Request) {
-	fileKey, err := h.repository.FindIssuedInvoiceFile(r.Context(), r.PathValue("number"))
+	fileKey, document, err := h.repository.FindIssuedInvoiceFile(r.Context(), r.PathValue("number"))
 	if errors.Is(err, orders.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, errorResponse{Error: "invoice not found"})
 		return
@@ -25,11 +25,13 @@ func (h orderHandlers) invoice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	document, err := invoices.ReadPDF(fileKey)
-	if err != nil {
-		slog.ErrorContext(r.Context(), "read invoice PDF", "file_key", fileKey, "error", err)
-		writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "internal server error"})
-		return
+	if document == nil {
+		document, err = invoices.ReadPDF(fileKey)
+		if err != nil {
+			slog.ErrorContext(r.Context(), "read invoice PDF", "file_key", fileKey, "error", err)
+			writeJSON(w, http.StatusInternalServerError, errorResponse{Error: "internal server error"})
+			return
+		}
 	}
 
 	filename := path.Base(fileKey)

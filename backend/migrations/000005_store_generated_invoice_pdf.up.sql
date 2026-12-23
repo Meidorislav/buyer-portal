@@ -1,0 +1,5 @@
+BEGIN;
+
+ALTER TABLE invoices ADD COLUMN pdf_content BYTEA;
+
+COMMIT;

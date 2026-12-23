@@ -1,10 +1,12 @@
 package httpserver_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -22,11 +24,16 @@ func TestOfferDecisionAPI(t *testing.T) {
 	type detail struct {
 		orders.Detail
 		workflowResponse
+		InvoiceURL string `json:"invoiceUrl"`
 	}
 
-	t.Run("approval prepares the invoice and consumes the offer", func(t *testing.T) {
+	t.Run("approval issues a downloadable invoice and consumes the offer", func(t *testing.T) {
 		offer := createTestOffer(t, pool)
 		path := "/api/v1/orders/" + offer.number
+		if _, err := pool.Exec(t.Context(), `INSERT INTO invoices (order_id, number, amount_kopecks, file_key, is_training)
+			VALUES ($1, 'draft', 1, 'draft.pdf', true)`, offer.orderID); err != nil {
+			t.Fatal(err)
+		}
 		initial := getJSON[detail](t, handler, path, http.StatusOK)
 		assertWorkflow(t, initial.workflowResponse, []string{"created", "received", "matching"},
 			"invoice_pending", []string{"approve_offer", "return_for_matching"})
@@ -38,21 +45,92 @@ func TestOfferDecisionAPI(t *testing.T) {
 		if err := json.Unmarshal(response.Body.Bytes(), &summary); err != nil {
 			t.Fatal(err)
 		}
-		want := orders.Summary{Number: offer.number, Stage: "invoice_pending", PaymentStatus: "unpaid"}
+		want := orders.Summary{Number: offer.number, Stage: "invoice_issued", PaymentStatus: "unpaid"}
 		if summary != want {
 			t.Errorf("approve returned %+v, want %+v", summary, want)
 		}
 		order := getJSON[detail](t, handler, path, http.StatusOK)
-		assertWorkflow(t, order.workflowResponse, []string{"created", "received", "matching", "offer_review"},
-			"invoice_issued", nil)
-		if order.Stage != "invoice_pending" || order.TotalIsPreliminary || order.TotalKopecks != "5000" {
+		assertWorkflow(t, order.workflowResponse, []string{"created", "received", "matching", "offer_review", "invoice_pending"},
+			"invoice_paid", []string{"download_invoice"})
+		if order.Stage != "invoice_issued" || order.TotalIsPreliminary || order.TotalKopecks != "5000" {
 			t.Errorf("approved order = %+v", order)
 		}
-		getJSON[map[string]string](t, handler, path+"/invoice", http.StatusNotFound)
+		if order.InvoiceURL != path+"/invoice" {
+			t.Fatalf("invoice URL = %q", order.InvoiceURL)
+		}
+		var invoiceNumber string
+		var amount int64
+		var issued, training bool
+		var storedPDF []byte
+		if err := pool.QueryRow(t.Context(), `SELECT number, amount_kopecks, issued_at IS NOT NULL, is_training, pdf_content
+			FROM invoices WHERE order_id = $1`, offer.orderID).Scan(&invoiceNumber, &amount, &issued, &training, &storedPDF); err != nil {
+			t.Fatal(err)
+		}
+		if invoiceNumber != "DEMO-"+offer.number || amount != 5000 || !issued || !training {
+			t.Errorf("issued invoice = %q amount=%d issued=%t training=%t", invoiceNumber, amount, issued, training)
+		}
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, order.InvoiceURL, nil))
+		if recorder.Code != http.StatusOK || recorder.Header().Get("Content-Type") != "application/pdf" {
+			t.Fatalf("download returned %d, Content-Type %q", recorder.Code, recorder.Header().Get("Content-Type"))
+		}
+		disposition, params, err := mime.ParseMediaType(recorder.Header().Get("Content-Disposition"))
+		if err != nil || disposition != "attachment" || params["filename"] != "invoice-demo-"+offer.number+".pdf" {
+			t.Errorf("unexpected Content-Disposition: %q", recorder.Header().Get("Content-Disposition"))
+		}
+		if !bytes.HasPrefix(storedPDF, []byte("%PDF-")) || !bytes.Equal(recorder.Body.Bytes(), storedPDF) {
+			t.Error("downloaded PDF differs from the stored document")
+		}
 		retry := postOfferDecision(t.Context(), handler, offer.number, `{"decision":"approve"}`)
 		if retry.Code != http.StatusConflict {
 			t.Errorf("repeated decision returned %d, want 409: %s", retry.Code, retry.Body)
 		}
+		var count int
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM invoices WHERE order_id = $1`, offer.orderID).Scan(&count); err != nil || count != 1 {
+			t.Errorf("invoice count = %d, err = %v", count, err)
+		}
+	})
+
+	t.Run("previously approved order can finish invoicing", func(t *testing.T) {
+		offer := createTestOffer(t, pool)
+		if _, err := pool.Exec(t.Context(), `UPDATE orders SET stage = 'invoice_pending' WHERE id = $1`, offer.orderID); err != nil {
+			t.Fatal(err)
+		}
+		initial := getJSON[detail](t, handler, "/api/v1/orders/"+offer.number, http.StatusOK)
+		assertWorkflow(t, initial.workflowResponse, []string{"created", "received", "matching", "offer_review"},
+			"invoice_issued", []string{"issue_invoice"})
+		for _, decision := range []struct {
+			body   string
+			status int
+		}{
+			{rejectBody(offer.firstItemID), http.StatusConflict},
+			{`{"decision":"approve"}`, http.StatusOK},
+		} {
+			response := postOfferDecision(t.Context(), handler, offer.number, decision.body)
+			if response.Code != decision.status {
+				t.Fatalf("decision returned %d, want %d: %s", response.Code, decision.status, response.Body)
+			}
+		}
+		order := getJSON[detail](t, handler, "/api/v1/orders/"+offer.number, http.StatusOK)
+		if order.Stage != "invoice_issued" || order.InvoiceURL == "" {
+			t.Errorf("approved order = %+v", order)
+		}
+	})
+
+	t.Run("invoice creation failure leaves offer review unchanged", func(t *testing.T) {
+		offer := createTestOffer(t, pool)
+		if _, err := pool.Exec(t.Context(), `UPDATE order_items SET unit_price_kopecks = 9223372036854775807 WHERE id = $1`, offer.firstItemID); err != nil {
+			t.Fatal(err)
+		}
+		response := postOfferDecision(t.Context(), handler, offer.number, `{"decision":"approve"}`)
+		if response.Code != http.StatusInternalServerError {
+			t.Fatalf("approval returned %d, want 500: %s", response.Code, response.Body)
+		}
+		order := getJSON[detail](t, handler, "/api/v1/orders/"+offer.number, http.StatusOK)
+		if order.Stage != "offer_review" || order.InvoiceURL != "" {
+			t.Errorf("offer changed after failed invoice creation: %+v", order)
+		}
+		getJSON[map[string]string](t, handler, "/api/v1/orders/"+offer.number+"/invoice", http.StatusNotFound)
 	})
 
 	t.Run("return clears only selected items and drops the stale invoice draft", func(t *testing.T) {
