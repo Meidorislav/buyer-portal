@@ -70,3 +70,30 @@ Buyer portal prototype for Plazma Online — technical assessment.
 - `GET /api/v1/orders/{number}` — детали заявки.
 - `GET /api/v1/orders/{number}/invoice` — скачать PDF счёта.
 - `POST /api/v1/orders/{number}/offer-decision` — подтвердить предложение или вернуть на подбор.
+
+### Запуск и деплой
+
+Локально выполните `cp .env_example .env` и `docker compose up --build`.
+Интерфейс откроется на [localhost:5173](http://localhost:5173). Compose автоматически
+подключает `compose.override.yml` с Vite для разработки.
+
+Демо доступно на [buyer-portal.meidori.tech](https://buyer-portal.meidori.tech).
+На сервере nginx принимает HTTPS и проксирует запросы в контейнер фронтенда через
+`127.0.0.1:18080`. Go и PostgreSQL доступны внутри сети Compose.
+
+При pull request в `main` GitHub Actions запускает тесты и `go vet` для Go,
+а для фронтенда устанавливает зависимости из lock-файла, запускает линтер и сборку.
+При пуше в `main` после этих проверок запускается деплой. Повторить запуск для
+текущего `main` можно через **Actions → CI/CD → Run workflow**.
+
+Деплой передаёт серверу SHA проверенного коммита по SSH. Серверный скрипт
+`/usr/local/sbin/deploy-buyer-portal` (копия [deploy/deploy.sh](deploy/deploy.sh))
+сверяет SHA с `origin/main` в `/opt/buyer-portal/app` и запускает сборку и обновление
+через `compose.yml` и `compose.prod.yml`. Compose запускает миграции перед стартом Go.
+Данные PostgreSQL остаются в томе `buyer-portal_postgres_data`. После обновления
+GitHub Actions проверяет главную страницу, `/healthz` и `/api/v1/orders` по HTTPS.
+
+Конфигурация GitHub хранится в окружении `production`: адрес SSH
+`DEPLOY_HOST`, ключ хоста `DEPLOY_KNOWN_HOSTS`, адрес сайта `DEPLOY_URL` и секрет
+`DEPLOY_SSH_KEY`. SSH-ключ окружения ограничен запуском скрипта деплоя.
+Пароль PostgreSQL хранится на сервере в `/opt/buyer-portal/.env`.
